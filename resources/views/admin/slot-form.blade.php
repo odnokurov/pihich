@@ -17,8 +17,8 @@
                 @endforeach
             </select>
         </label>
-        <label>Начало по Томску <input type="datetime-local" name="starts_at" value="{{ $slot->starts_at?->setTimezone(\App\Services\Memberships::TIMEZONE)->format('Y-m-d\TH:i') }}" required></label>
-        <label>Окончание по Томску <input type="datetime-local" name="ends_at" value="{{ $slot->ends_at?->setTimezone(\App\Services\Memberships::TIMEZONE)->format('Y-m-d\TH:i') }}" required></label>
+        <label>Начало по Томску <input type="datetime-local" name="starts_at" value="{{ $startValue }}" required></label>
+        <label>Окончание по Томску <input type="datetime-local" name="ends_at" value="{{ $endValue }}" required></label>
         <label>Вместимость <input type="number" name="capacity" value="{{ $slot->capacity ?? 1 }}" min="1" max="65535" required></label>
         @include('admin.visible', ['visible' => $slot->is_active ?? true])
         <button class="action">Сохранить тренировку</button>

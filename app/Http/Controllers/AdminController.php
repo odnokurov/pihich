@@ -24,7 +24,10 @@ class AdminController extends Controller
         $applications = MembershipRequest::where('status', 'pending')
             ->with(['user', 'plan', 'gym'])->oldest('id')->paginate(20);
 
-        return view('admin.applications', compact('applications'));
+        return view('admin.applications', [
+            'applications' => $applications,
+            'earliestStart' => now(Memberships::TIMEZONE)->toDateString(),
+        ]);
     }
 
     public function decide(Request $request, MembershipRequest $application, Memberships $memberships)
@@ -41,10 +44,19 @@ class AdminController extends Controller
 
     public function catalog()
     {
+        $gyms = Gym::orderBy('id')->get();
+        $trainers = Trainer::with(['user', 'gyms'])->orderBy('id')->get();
+        $plans = Plan::orderBy('id')->get();
+
         return view('admin.catalog', [
-            'gyms' => Gym::orderBy('id')->get(),
-            'trainers' => Trainer::with(['user', 'gyms'])->orderBy('id')->get(),
-            'plans' => Plan::orderBy('id')->get(),
+            'gyms' => $gyms,
+            'gymForms' => $gyms->concat([new Gym]),
+            'trainerForms' => $trainers->concat([new Trainer]),
+            'planForms' => $plans->concat([new Plan(['kind' => 'fixed']), new Plan(['kind' => 'custom'])]),
+            'activeTrainerGymIds' => $trainers->mapWithKeys(fn (Trainer $trainer) => [
+                $trainer->id => $trainer->gyms->filter(fn (Gym $gym) => $gym->pivot->is_active)->modelKeys(),
+            ]),
+            'planPriceLimits' => ['fixed' => $this->planPriceLimit('fixed'), 'custom' => $this->planPriceLimit('custom')],
             'accounts' => User::where('role', 'trainer')->whereDoesntHave('trainer')->orderBy('name')->get(),
         ]);
     }
@@ -105,7 +117,7 @@ class AdminController extends Controller
             'kind' => 'required|in:fixed,custom',
             'duration_months' => 'exclude_unless:kind,fixed|required|integer|between:0,12',
             'visits_limit' => 'exclude_unless:kind,fixed|required|integer|between:1,65535',
-            'price_kopecks' => ['required', 'integer', 'min:1', 'max:'.($kind === 'custom' ? intdiv(4294967295, 288) : 4294967295)],
+            'price_kopecks' => ['required', 'integer', 'min:1', 'max:'.$this->planPriceLimit($kind)],
             'is_active' => 'required|boolean',
         ]);
         $plan->fill($data)->save();
@@ -115,9 +127,22 @@ class AdminController extends Controller
 
     public function slots()
     {
+        $slots = TrainingSlot::with(['trainer.user', 'gym'])
+            ->withCount(['bookings as occupied' => fn ($query) => $query->consuming()])
+            ->latest('starts_at')->paginate(20)->through(function (TrainingSlot $slot) {
+                $start = $slot->starts_at->setTimezone(Memberships::TIMEZONE);
+
+                return [
+                    'slot' => $slot,
+                    'startLabel' => $start->format('d.m.Y H:i'),
+                    'startValue' => $start->format('Y-m-d\TH:i'),
+                    'endValue' => $slot->ends_at->setTimezone(Memberships::TIMEZONE)->format('Y-m-d\TH:i'),
+                ];
+            });
+
         return view('admin.slots', [
-            'slots' => TrainingSlot::with(['trainer.user', 'gym'])->withCount(['bookings as occupied' => fn ($query) => $query->consuming()])
-                ->latest('starts_at')->paginate(20),
+            'slots' => $slots,
+            'newSlot' => new TrainingSlot,
             'gyms' => Gym::orderBy('name')->get(),
             'trainers' => Trainer::with('user')->orderBy('id')->get(),
         ]);
@@ -126,10 +151,17 @@ class AdminController extends Controller
     public function roster(TrainingSlot $slot)
     {
         $slot->load('gym');
+        $started = $slot->starts_at->lte(now());
 
         return view('admin.roster', [
             'slot' => $slot,
-            'bookings' => $slot->bookings()->with('user')->orderBy('id')->paginate(30),
+            'startLabel' => $slot->starts_at->setTimezone(Memberships::TIMEZONE)->format('d.m.Y H:i'),
+            'bookings' => $slot->bookings()->with('user')->orderBy('id')->paginate(30)->through(fn (Booking $booking) => [
+                'id' => $booking->id,
+                'name' => $booking->user->name,
+                'status' => Booking::STATUS_LABELS[$booking->status],
+                'canMark' => $started && $booking->status === 'booked',
+            ]),
         ]);
     }
 
@@ -192,5 +224,10 @@ class AdminController extends Controller
     private function imageRule(): array
     {
         return ['nullable', 'string', 'max:255', 'regex:~^(?:images|storage)/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)$~iD'];
+    }
+
+    private function planPriceLimit(mixed $kind): int
+    {
+        return $kind === 'custom' ? intdiv(4294967295, 288) : 4294967295;
     }
 }

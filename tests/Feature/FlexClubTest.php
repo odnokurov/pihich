@@ -48,6 +48,8 @@ class FlexClubTest extends TestCase
         $this->assertSame('Тестовый клиент', $user->name);
         $this->assertSame('client', $user->role);
         $this->get(route('admin'))->assertForbidden();
+        $this->get(route('admin.roster', 999999))->assertForbidden();
+        $this->get('/chat/invalid-id')->assertNotFound();
         $this->post(route('logout'))->assertRedirect(route('home'))->assertSessionHasNoErrors();
         $this->assertGuest();
         $this->post(route('register'), $data)->assertSessionHasErrors('email');
@@ -61,6 +63,8 @@ class FlexClubTest extends TestCase
         $admin = $this->account('admin');
         $gym = Gym::firstOrFail();
         $plan = Plan::where('kind', 'custom')->firstOrFail();
+        $this->get(route('plans', ['plan_id' => $plan->id, 'duration_months' => 2, 'visits_per_month' => 4]))
+            ->assertOk()->assertSee('3 600');
         $data = ['gym_id' => $gym->id, 'plan_id' => $plan->id, 'duration_months' => 1, 'visits_per_month' => 4];
         $this->actingAs($client)->post(route('memberships.submit'), $data)->assertSessionHasNoErrors();
         $application = MembershipRequest::where('user_id', $client->id)->firstOrFail();
@@ -110,6 +114,7 @@ class FlexClubTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.attendance', [$slot, $booking]), ['status' => 'attended'])
             ->assertSessionHasErrors('booking');
+        $this->post(route('admin.attendance', [$second, $booking]), ['status' => 'attended'])->assertNotFound();
         $this->travel(90)->minutes();
         $this->post(route('admin.attendance', [$slot, $booking]), ['status' => 'attended'])
             ->assertSessionHasNoErrors();
@@ -176,6 +181,8 @@ class FlexClubTest extends TestCase
         $this->post(route('admin.trainer', $trainer), array_replace($data, ['gyms' => [$second->id]]))
             ->assertSessionHasNoErrors();
         $this->assertSame(2, $trainer->gyms()->count());
+        $this->get(route('admin.catalog'))->assertOk()->assertSee($account->name);
+        $this->get(route('admin.slots'))->assertOk()->assertSee('2027-01-31T14:00');
         $this->get(route('trainers', ['gym' => $first->id]))->assertDontSee($account->name);
         $this->get(route('admin.roster', $slot))->assertOk()->assertSee($client->name);
     }

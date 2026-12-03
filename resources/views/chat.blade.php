@@ -5,13 +5,13 @@
     <div class="workspace">
         @isset ($thread)
             <p><a href="{{ route('chat.index') }}">Все диалоги</a></p>
-            <h1>{{ auth()->user()->role === 'client' ? $thread->trainer->user->name : $thread->user->name }}</h1>
+            <h1>{{ $partner }}</h1>
             @include('partials.pagination', ['paginator' => $messages])
-            @forelse ($messages->getCollection()->reverse() as $message)
+            @forelse ($chronologicalMessages as $message)
                 <article class="panel">
-                    <strong>{{ $message->sender->name }}</strong>
-                    <time>{{ $message->created_at->setTimezone(\App\Services\Memberships::TIMEZONE)->format('d.m.Y H:i') }}</time>
-                    <p class="message">{{ $message->body }}</p>
+                    <strong>{{ $message['sender'] }}</strong>
+                    <time>{{ $message['time'] }}</time>
+                    <p class="message">{{ $message['body'] }}</p>
                 </article>
             @empty
                 <p>Сообщений пока нет.</p>
@@ -26,10 +26,10 @@
         @else
             <h1>Переписка</h1>
             @forelse ($threads as $item)
-                <p class="panel"><a href="{{ route('chat.show', $item) }}">{{ auth()->user()->role === 'client' ? $item->trainer->user->name : $item->user->name }}</a></p>
+                <p class="panel"><a href="{{ route('chat.show', $item['id']) }}">{{ $item['partner'] }}</a></p>
             @empty
                 <p>У вас пока нет диалогов.</p>
-                @if (auth()->user()->role === 'client')
+                @if ($isClient)
                     <a href="{{ route('trainers') }}">Выбрать тренера</a>
                 @endif
             @endforelse

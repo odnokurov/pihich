@@ -14,7 +14,7 @@
                         @csrf
                         <input type="hidden" name="status" value="approved">
                         <label>Дата начала (по умолчанию сегодня)
-                            <input type="date" name="start_on" min="{{ now(\App\Services\Memberships::TIMEZONE)->toDateString() }}">
+                            <input type="date" name="start_on" min="{{ $earliestStart }}">
                         </label>
                         <button class="action">Одобрить</button>
                     </form>

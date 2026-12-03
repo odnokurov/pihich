@@ -70,11 +70,21 @@ class AuthController extends Controller
         $selection = $request->session()->pull('flexclub.plan_selection');
         $request->session()->forget('url.intended');
 
-        return match ($request->user()->role) {
-            'admin' => redirect()->route('admin'),
-            'trainer' => redirect()->route('chat.index'),
-            default => $selection ? redirect()->route('plans', $selection) : redirect()->route('cabinet'),
-        };
+        if ($request->user()->role === 'client' && $selection) {
+            return redirect()->route('plans', $selection);
+        }
+
+        return $this->dashboard($request);
+    }
+
+    public function dashboard(Request $request)
+    {
+        return redirect()->route(match ($request->user()->role) {
+            'admin' => 'admin',
+            'trainer' => 'chat.index',
+            'client' => 'cabinet',
+            default => abort(403),
+        });
     }
 
     public function logout(Request $request)

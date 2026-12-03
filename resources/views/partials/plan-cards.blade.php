@@ -1,5 +1,5 @@
 <div class="subscription-cards">
-    @forelse ($plans->where('kind', 'fixed') as $plan)
+    @forelse ($plans as $plan)
         <article class="subscription-card">
             <h3 class="subscription-name">{{ $plan->name }}</h3>
             <p class="subscription-desc">Лимит тренировок {{ $plan->visits_limit }} · {{ $plan->duration_months ? $plan->duration_months.' мес.' : '1 день' }}</p>

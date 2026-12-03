@@ -7,6 +7,7 @@ use App\Models\MembershipRequest;
 use App\Models\TrainingSlot;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class TrainingBookings
@@ -44,7 +45,7 @@ class TrainingBookings
 
     public function cancel(Booking $booking, User $client): void
     {
-        abort_unless($booking->user_id === $client->id, 403);
+        Gate::forUser($client)->authorize('cancel', $booking);
 
         DB::transaction(function () use ($booking) {
             $slot = TrainingSlot::query()->lockForUpdate()->findOrFail($booking->slot_id);

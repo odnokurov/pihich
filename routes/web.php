@@ -5,8 +5,12 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ClientController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
+Route::patterns(array_fill_keys(
+    ['application', 'booking', 'gym', 'plan', 'slot', 'thread', 'trainer'],
+    '[1-9][0-9]*',
+));
 
 Route::get('/', [CatalogController::class, 'home'])->name('home');
 Route::get('/gyms', [CatalogController::class, 'gyms'])->name('gyms');
@@ -23,27 +27,22 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
-    Route::get('/dashboard', function (Request $request) {
-        return redirect()->route(match ($request->user()->role) {
-            'admin' => 'admin',
-            'trainer' => 'chat.index',
-            default => 'cabinet',
-        });
-    })->name('dashboard');
+    Route::get('/dashboard', [AuthController::class, 'dashboard'])->name('dashboard');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::middleware('role:client')->group(function () {
         Route::get('/cabinet', [ClientController::class, 'index'])->name('cabinet');
         Route::post('/memberships', [ClientController::class, 'submit'])->name('memberships.submit');
         Route::post('/slots/{slot}/book', [ClientController::class, 'book'])->name('bookings.book');
-        Route::post('/bookings/{booking}/cancel', [ClientController::class, 'cancel'])->name('bookings.cancel');
+        Route::post('/bookings/{booking}/cancel', [ClientController::class, 'cancel'])
+            ->can('cancel', 'booking')->name('bookings.cancel');
         Route::post('/trainers/{trainer}/chat', [ChatController::class, 'open'])->name('chat.open');
     });
 
     Route::middleware('role:client,trainer')->prefix('chat')->name('chat.')->group(function () {
         Route::get('/', [ChatController::class, 'index'])->name('index');
-        Route::get('/{thread}', [ChatController::class, 'show'])->name('show');
-        Route::post('/{thread}', [ChatController::class, 'send'])->name('send');
+        Route::get('/{thread}', [ChatController::class, 'show'])->can('view', 'thread')->name('show');
+        Route::post('/{thread}', [ChatController::class, 'send'])->can('send', 'thread')->name('send');
     });
 
     Route::prefix('admin')->middleware('role:admin')->group(function () {
@@ -56,6 +55,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/slots', [AdminController::class, 'slots'])->name('admin.slots');
         Route::post('/slots/{slot?}', [AdminController::class, 'slot'])->name('admin.slot');
         Route::get('/slots/{slot}/roster', [AdminController::class, 'roster'])->name('admin.roster');
-        Route::post('/slots/{slot}/bookings/{booking}', [AdminController::class, 'attendance'])->name('admin.attendance');
+        Route::post('/slots/{slot}/bookings/{booking}', [AdminController::class, 'attendance'])
+            ->scopeBindings()->name('admin.attendance');
     });
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ChatThread;
 use App\Models\Trainer;
+use App\Services\Memberships;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -12,10 +13,14 @@ class ChatController extends Controller
 {
     public function index(Request $request)
     {
+        $isClient = $request->user()->role === 'client';
         $threads = ChatThread::forParticipant($request->user())->with(['user', 'trainer.user'])
-            ->latest('updated_at')->paginate(20);
+            ->latest('updated_at')->paginate(20)->through(fn (ChatThread $thread) => [
+                'id' => $thread->id,
+                'partner' => $isClient ? $thread->trainer->user->name : $thread->user->name,
+            ]);
 
-        return view('chat', compact('threads'));
+        return view('chat', compact('threads', 'isClient'));
     }
 
     public function open(Request $request, Trainer $trainer)
@@ -40,16 +45,20 @@ class ChatController extends Controller
 
     public function show(Request $request, ChatThread $thread)
     {
-        $this->authorizeParticipant($request, $thread);
         $thread->load(['user', 'trainer.user']);
         $messages = $thread->messages()->with('sender')->latest('id')->paginate(30);
+        $chronologicalMessages = $messages->getCollection()->reverse()->map(fn ($message) => [
+            'sender' => $message->sender->name,
+            'time' => $message->created_at->setTimezone(Memberships::TIMEZONE)->format('d.m.Y H:i'),
+            'body' => $message->body,
+        ]);
+        $partner = $request->user()->role === 'client' ? $thread->trainer->user->name : $thread->user->name;
 
-        return view('chat', compact('thread', 'messages'));
+        return view('chat', compact('thread', 'messages', 'chronologicalMessages', 'partner'));
     }
 
     public function send(Request $request, ChatThread $thread)
     {
-        $this->authorizeParticipant($request, $thread);
         if (is_string($request->body)) {
             $request->merge(['body' => trim($request->body)]);
         }
@@ -61,10 +70,5 @@ class ChatController extends Controller
         }, 3);
 
         return redirect()->route('chat.show', $thread);
-    }
-
-    private function authorizeParticipant(Request $request, ChatThread $thread): void
-    {
-        abort_unless(ChatThread::forParticipant($request->user())->whereKey($thread->id)->exists(), 403);
     }
 }

@@ -8,6 +8,13 @@ class Booking extends Model
 {
     public const CONSUMING = ['booked', 'attended', 'missed'];
 
+    public const STATUS_LABELS = [
+        'booked' => 'Забронирована',
+        'cancelled' => 'Отменена',
+        'attended' => 'Посещена',
+        'missed' => 'Пропущена',
+    ];
+
     protected $fillable = ['user_id', 'slot_id', 'membership_id', 'status', 'attended_at'];
 
     public function slot()

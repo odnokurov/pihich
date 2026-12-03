@@ -10,11 +10,7 @@
         @if (!$selectedGym || !$selectedPlan)
             <p>Сейчас нет доступных филиалов или тарифов.</p>
         @else
-            @php
-                $canApply = auth()->guest() || auth()->user()->role === 'client';
-                $quote = app(\App\Services\Memberships::class)->quote($selectedPlan, ['duration_months' => $months, 'visits_per_month' => $visits]);
-            @endphp
-            <form class="custom-card form-stack" id="plan-form" method="post" action="{{ route(auth()->guest() ? 'plans.continue' : 'memberships.submit') }}">
+            <form class="custom-card form-stack" id="plan-form" method="post" action="{{ route($applicationRoute) }}">
                 @csrf
                 <label>Филиал
                     <select name="gym_id" required>
@@ -50,7 +46,7 @@
                 @endif
             </form>
             <h2 class="section-title">Готовые абонементы</h2>
-            @include('partials.plan-cards')
+            @include('partials.plan-cards', ['plans' => $fixedPlans])
         @endif
     </section>
 @endsection
